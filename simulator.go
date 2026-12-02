@@ -42,15 +42,19 @@ func loadPrivateKey(privateKeyPath string) (*ecdsa.PrivateKey, error) {
 		return nil, err
 	}
 
-	// Strip params
-	_, rest := pem.Decode(privateKeyBytes)
-
-	privateKey, err := jwt.ParseECPrivateKeyFromPEM(rest)
-	if err != nil {
-		return nil, err
+	// Use the key block and skip other blocks, e.g. EC PARAMETERS,
+	// which are not supported.
+	rest := privateKeyBytes
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			return nil, fmt.Errorf("no EC private key found in %s", privateKeyPath)
+		}
+		if block.Type == "EC PRIVATE KEY" || block.Type == "PRIVATE KEY" {
+			return jwt.ParseECPrivateKeyFromPEM(pem.EncodeToMemory(block))
+		}
 	}
-
-	return privateKey, nil
 }
 
 func createJWTToken(privateKeyPath string, deviceID string) (string, error) {
@@ -146,6 +150,11 @@ func getState(co *udpClient.Conn) {
 	stateResp, err := co.Get(ctx, "/state", opts...)
 	check(err)
 	checkResponse(stateResp, codes.Content)
+	// The body is empty if the device has no state, yet.
+	if stateResp.Body() == nil {
+		log.Println("< State: (empty)")
+		return
+	}
 	data, err := io.ReadAll(stateResp.Body())
 	if err != nil {
 		log.Fatal(err)

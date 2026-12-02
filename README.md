@@ -16,4 +16,5 @@ go build
 
 See [senml.schema.json](./senml.schema.json) for the expected SenML JSON format.
 
-The key file should be a private key as PEM.
+The key file should be an EC private key as PEM. An `EC PARAMETERS` block in
+the file is ignored.
